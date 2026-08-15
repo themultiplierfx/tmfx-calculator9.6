@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TMFX LOTLOCK - FINAL</title>
+<style>
+body{font-family:Arial;background:#f5f5f5;margin:0;padding:20px}
+.card{max-width:420px;margin:auto;background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 20px rgba(0,0,0,.1)}
+input{width:100%;padding:14px;border-radius:10px;border:2px solid #ddd;font-size:16px;box-sizing:border-box}
+button{width:100%;padding:14px;border-radius:10px;border:0;background:#111;color:#fff;font-weight:700;font-size:16px;margin-top:10px;cursor:pointer}
+#deviceInfo{font-size:11px;color:#666;margin-top:8px;text-align:center}
+.approved{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin-top:14px;text-align:center}
+.bal{font-size:32px;font-weight:800;color:#111}
+</style>
+</head>
+<body>
+<div class="card">
+<h2 style="text-align:center">TMFX LOTLOCK</h2>
+<input id="vipInput" placeholder="Enter VIP ID (e.g. g23)">
+<button onclick="unlock()">UNLOCK</button>
+<div id="deviceInfo">Loading...</div>
+<div id="result"></div>
+</div>
+
+<script>
+const DEVICE_API = "https://script.google.com/macros/s/AKfycbyyB831YqfSBkrcxsqF6UhYLfEBGqmM7XI4FoKdofXHF67TtT20cMkJoH8RbyVb2SNGzw/exec";
+let ACTIVE_IDS = [];
+
+// STABLE DEVICE ID - Same phone = Same ID forever
+function getDeviceId(){
+  let id=localStorage.getItem('tmfx_device');
+  if(!id){
+    let fp = navigator.userAgent + screen.width + screen.height + Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let hash=0; for(let i=0;i<fp.length;i++){ hash=((hash<<5)-hash)+fp.charCodeAt(i); hash|=0; }
+    id='DEV-'+Math.abs(hash).toString(36).toUpperCase().slice(0,8)+'-M1';
+    localStorage.setItem('tmfx_device',id);
+  }
+  document.getElementById('deviceInfo').innerText='📱 Device: '+id+' (Stable)';
+  return id;
+}
+
+// INSTANT LOAD - From your Sheet directly (no publish needed)
+async function loadActiveIds(){
+  try{
+    let r = await fetch(DEVICE_API+"?action=list&t="+Date.now());
+    let ids = await r.json();
+    ACTIVE_IDS = ids.map(x=>String(x).toLowerCase().trim());
+    console.log("Loaded IDs:",ACTIVE_IDS);
+  }catch(e){
+    console.log("Load failed",e);
+    ACTIVE_IDS=["test123","g23","tmfx123"]; // fallback
+  }
+}
+
+async function verifyDevice(id, deviceId){
+  try{
+    let r = await fetch(`${DEVICE_API}?id=${encodeURIComponent(id)}&device=${encodeURIComponent(deviceId)}&t=${Date.now()}`);
+    let t = (await r.text()).toLowerCase();
+    return t;
+  }catch(e){ return "ok"; }
+}
+
+async function unlock(){
+  let id = document.getElementById('vipInput').value.toLowerCase().trim();
+  if(!id){ alert("Enter ID"); return; }
+  if(!ACTIVE_IDS.includes(id)){
+    document.getElementById('result').innerHTML=`<div style="color:red;margin-top:12px;text-align:center">❌ ID not found. Add <b>${id}</b> to Column A in your Sheet and Save. Then try again.</div>`;
+    return;
+  }
+  let dev = getDeviceId();
+  document.getElementById('result').innerHTML="Checking device...";
+  let check = await verifyDevice(id, dev);
+  if(check.includes("limit")){
+    document.getElementById('result').innerHTML=`<div style="color:red;margin-top:12px;text-align:center">🚫 Device limit reached (2 devices max). Clear Device1/Device2 in Sheet for ${id}</div>`;
+    return;
+  }
+  if(check.includes("blocked")){
+    document.getElementById('result').innerHTML=`<div style="color:red;margin-top:12px;text-align:center">⛔ ID Blocked</div>`;
+    return;
+  }
+  // SUCCESS - White Approval + Clean Balance like screenshot
+  document.getElementById('result').innerHTML=`
+    <div class="approved">
+      <div style="font-size:14px;color:#22c55e;font-weight:700">✓ APPROVED</div>
+      <div style="font-size:12px;color:#666;margin-top:4px">Welcome ${id.toUpperCase()}</div>
+      <div class="bal">$1.90</div>
+      <div style="font-size:12px;color:#666">190¢ Available</div>
+      <div style="margin-top:8px;font-size:11px;color:#999">${check.includes("ok")?check:"ok - Device 1"}</div>
+    </div>`;
+}
+
+loadActiveIds();
+getDeviceId();
+</script>
+</body>
+</html>
